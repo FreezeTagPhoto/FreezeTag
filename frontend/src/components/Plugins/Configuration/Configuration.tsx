@@ -13,6 +13,7 @@ import {
     PluginConfigField,
 } from "@/api/plugins/pluginconfig";
 import styles from "./Configuration.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import { Plugin } from "@/api/plugins/pluginshelpers";
 import { Save, Eraser, RotateCcw } from "lucide-react";
 
@@ -25,13 +26,16 @@ export default function Config({ onClose, plugin }: ConfigProps) {
     const [fields, setFields] = useState<Record<string, PluginConfigField>>({});
     const [formData, setFormData] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const [saveError, setSaveError] = useState<string | null>(null);
 
     const fetchFields = useCallback(async () => {
         const result = await GetPluginConfig(plugin.name);
         if (result.ok) {
             setFields(result.value);
+            setLoadError(null);
         } else {
-            console.error(`Plugin Config Error! ${result.error.message}`);
+            setLoadError(`Couldn't load settings: ${result.error.message}`);
         }
         setLoading(false);
     }, [plugin.name]);
@@ -82,8 +86,11 @@ export default function Config({ onClose, plugin }: ConfigProps) {
         event.preventDefault();
         const result = await SetPluginConfig(plugin.name, formData);
         if (!result.ok) {
-            console.error(`Error saving form: ${result.error}`);
+            // keep the user's edits so they can retry
+            setSaveError(`Couldn't save settings: ${result.error.message}`);
+            return;
         }
+        setSaveError(null);
         setFormData({});
         await fetchFields();
     };
@@ -117,6 +124,7 @@ export default function Config({ onClose, plugin }: ConfigProps) {
                     onSubmit={handleSubmit}
                     className={styles.config_container}
                 >
+                    {loadError && <ErrorMessage>{loadError}</ErrorMessage>}
                     {Object.entries(fields).map(([name, field]) => (
                         <div key={name} className={styles.plugin_row}>
                             <label
@@ -172,7 +180,9 @@ export default function Config({ onClose, plugin }: ConfigProps) {
                             )}
                         </div>
                     ))}
-                    {!loading && Object.keys(fields).length === 0 ? (
+                    {saveError && <ErrorMessage>{saveError}</ErrorMessage>}
+                    {loadError ? null : !loading &&
+                      Object.keys(fields).length === 0 ? (
                         <p>Nothing to see here</p>
                     ) : !loading ? (
                         <button

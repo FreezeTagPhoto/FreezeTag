@@ -12,6 +12,7 @@ import {
     useContext,
 } from "react";
 import styles from "./MetadataSidebar.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import MetadataGetter, { ImageMetadata } from "@/api/metadata/metadatagetter";
 import TagGetter from "@/api/tags/taggetter";
 import Pill from "@/components/UI/Pill/Pill";
@@ -383,15 +384,15 @@ const MetadataSidebar = memo(function MetadataSidebar({
             </div>
 
             {fileError && (
-                <div className={styles.errorBanner}>
+                <ErrorMessage className={styles.errorBanner}>
                     File action failed: {fileError}
-                </div>
+                </ErrorMessage>
             )}
 
             {metadataError && (
-                <div className={styles.errorBanner}>
+                <ErrorMessage className={styles.errorBanner}>
                     Failed to load metadata: {metadataError}
-                </div>
+                </ErrorMessage>
             )}
 
             <div className={styles.detailGrid}>
@@ -863,18 +864,15 @@ const TagSection = memo(function TagSection({
 
             <div className={styles.detailValue}>
                 {tagsError ? (
-                    <span className={styles.inlineError}>{tagsError}</span>
+                    <ErrorMessage variant="inline">{tagsError}</ErrorMessage>
                 ) : tagsLoading && currentTags === null ? (
                     "Loading…"
                 ) : (
                     <>
                         {tagMutateError && (
-                            <div
-                                className={styles.errorBanner}
-                                style={{ marginBottom: 10 }}
-                            >
+                            <ErrorMessage className={styles.tagErrorBanner}>
                                 Tag update failed: {tagMutateError}
-                            </div>
+                            </ErrorMessage>
                         )}
 
                         {tagMutateInfo && !tagMutateError && (

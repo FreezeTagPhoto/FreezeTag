@@ -18,6 +18,7 @@ import {
 import AlbumImagesGetter from "@/api/albums/albumimagesgetter";
 import MainGallery from "@/components/Gallery/MainGallery/MainGallery";
 import styles from "./AlbumDetailPage.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import AlbumGetter from "@/api/albums/albumgetter";
 import AlbumRenamer from "@/api/albums/albumrenamer";
 import AlbumDeleter from "@/api/albums/albumdeleter";
@@ -36,6 +37,7 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
     const [busy, setBusy] = useState(false);
     const [visibilityMode, setVisibilityMode] = useState<number>(0);
     const [visibilitySaving, setVisibilitySaving] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     const [canWrite, setCanWrite] = useState(false);
 
@@ -57,6 +59,14 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
             setCanWrite(albumRes.value.user_privacy === 2 || isOwner);
         }
         if (imagesRes.ok) setImageIds(imagesRes.value);
+        const loadError = !albumRes.ok
+            ? albumRes.error
+            : !imagesRes.ok
+              ? imagesRes.error
+              : null;
+        setError(
+            loadError ? `Couldn't load album: ${loadError.message}` : null,
+        );
 
         setLoading(false);
     }, [albumId, isOwner]);
@@ -68,10 +78,10 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
         const result = await AlbumRenamer(albumId, newName);
         if (result.ok) {
             setName(newName);
+            setError(null);
         } else {
             setName(oldName);
-
-            console.error("Failed to rename album:", result.error);
+            setError(`Couldn't rename album: ${result.error.message}`);
         }
         setBusy(false);
     };
@@ -89,7 +99,7 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
         if (deleteResult.ok) {
             window.location.href = "/albums";
         } else {
-            window.alert("Failed to delete album. Please try again.");
+            setError(`Couldn't delete album: ${deleteResult.error.message}`);
         }
     };
 
@@ -101,9 +111,10 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
         const result = await AlbumVisibilitySetter(albumId, nextVisibilityMode);
         if (result.ok) {
             setVisibilityMode(nextVisibilityMode);
+            setError(null);
         } else {
-            window.alert(
-                result.error.message || "Failed to update album visibility.",
+            setError(
+                `Couldn't change album visibility: ${result.error.message}`,
             );
         }
         setVisibilitySaving(false);
@@ -168,6 +179,8 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
                     )}
                 </div>
             </header>
+
+            {error && <ErrorMessage>{error}</ErrorMessage>}
 
             {loading ? <p>Loading...</p> : <MainGallery image_ids={imageIds} />}
         </section>
@@ -369,7 +382,9 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
                         </div>
 
                         {shareError && (
-                            <p className={styles.error}>{shareError}</p>
+                            <ErrorMessage variant="inline">
+                                {shareError}
+                            </ErrorMessage>
                         )}
 
                         {shareLoading ? (

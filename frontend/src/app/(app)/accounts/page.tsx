@@ -1,6 +1,7 @@
 "use client";
 import { useContext, useEffect, useState } from "react";
 import styles from "./page.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import UserLister, { User } from "@/api/users/userlister";
 import { UserContext } from "@/components/Auth/AuthGate";
 import CreateUser from "@/components/ManageUsers/CreateUser/CreateUser";
@@ -21,6 +22,7 @@ import UserVisibilitySetter from "@/api/users/uservisibilitysetter";
 
 export default function Home() {
     const [users, setUsers] = useState<User[]>([]);
+    const [error, setError] = useState<string | null>(null);
     const [userDigits, setUserDigits] = useState<number>(0);
 
     const [creatingUser, setCreatingUser] = useState<boolean>(false);
@@ -42,7 +44,7 @@ export default function Home() {
                         .length,
                 );
             } else {
-                console.error(`User Lister Error! ${result.error.message}`);
+                setError(`Couldn't load accounts: ${result.error.message}`);
             }
         })();
     }, [creatingUser, modifyingPerms, deletingUser, togglingVisibility]);
@@ -50,6 +52,7 @@ export default function Home() {
     return (
         <main className={styles.main}>
             <h1 className={styles.h1}>Account Management</h1>
+            {error && <ErrorMessage>{error}</ErrorMessage>}
             <div className={styles.user_container}>
                 {users.map((user) => (
                     <div
@@ -116,6 +119,11 @@ export default function Home() {
                                                   }
                                                 : u,
                                         ),
+                                    );
+                                    setError(null);
+                                } else {
+                                    setError(
+                                        `Couldn't change visibility for ${user.username}: ${result.error.message}`,
                                     );
                                 }
                                 setTogglingVisibility(-1);

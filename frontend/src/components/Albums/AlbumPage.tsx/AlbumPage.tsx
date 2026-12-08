@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FolderOpen } from "lucide-react";
 import AlbumLister, { AlbumItem } from "@/api/albums/albumlister";
 import styles from "./AlbumPage.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 
 export default function AlbumsPage() {
     const [albums, setAlbums] = useState<AlbumItem[] | null>(null);
@@ -26,7 +27,7 @@ export default function AlbumsPage() {
 
     return (
         <section aria-label="Albums Management" className={styles.wrap}>
-            {error && <p className={styles.error}>{error}</p>}
+            {error && <ErrorMessage variant="inline">{error}</ErrorMessage>}
             {!albums || albums.length === 0 ? (
                 <div className={styles.empty}>
                     <p className={styles.subtle}>No albums found.</p>

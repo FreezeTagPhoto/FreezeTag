@@ -1,6 +1,7 @@
 "use client";
 import { useContext, useEffect, useState } from "react";
 import styles from "./page.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import { UserContext } from "@/components/Auth/AuthGate";
 import { UserHasPerm } from "@/api/permissions/permshelpers";
 import { Ban, Clipboard, Info, ReceiptText } from "lucide-react";
@@ -75,6 +76,7 @@ export default function Home() {
     const [jobs, setJobs] = useState<JobSummary[]>([]);
 
     const [loaded, setLoaded] = useState(false);
+    const [error, setError] = useState<string | null>(null);
 
     const currentUser = useContext(UserContext);
     const userCanCancelJobs = UserHasPerm(currentUser, "write:jobs");
@@ -113,8 +115,9 @@ export default function Home() {
             const result = await JobsLister();
             if (result.ok) {
                 setJobs(result.value.sort(JobsComparator));
+                setError(null);
             } else {
-                console.error(`Jobs Lister Error! ${result.error.message}`);
+                setError(`Couldn't load jobs: ${result.error.message}`);
             }
             setLoaded(true);
         };
@@ -129,6 +132,7 @@ export default function Home() {
     return (
         <main className={styles.main}>
             <h1 className={styles.h1}>Job Management</h1>
+            {error && <ErrorMessage>{error}</ErrorMessage>}
             {!loaded ? (
                 <p>Loading jobs…</p>
             ) : jobs.length === 0 ? (

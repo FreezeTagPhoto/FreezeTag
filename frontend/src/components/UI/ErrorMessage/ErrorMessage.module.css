@@ -1,0 +1,14 @@
+.banner,
+.inline {
+    margin: 0;
+    color: var(--red);
+    font-size: 0.85rem;
+    line-height: 1.2rem;
+}
+
+.banner {
+    padding: 10px 12px;
+    border-radius: var(--border-radius);
+    background: var(--base);
+    border: 1px solid var(--red);
+}

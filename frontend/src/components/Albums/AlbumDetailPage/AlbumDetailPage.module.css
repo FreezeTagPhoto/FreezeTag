@@ -253,11 +253,6 @@
     color: var(--subtext1);
     margin: 0;
 }
-.error {
-    color: var(--red);
-    margin: 0;
-}
-
 .empty {
     border: var(--border-info);
     border-radius: var(--border-radius);

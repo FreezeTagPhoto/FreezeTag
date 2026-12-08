@@ -1,4 +1,5 @@
 import styles from "./TagChangeButton.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import { useEffect, useRef, useState } from "react";
 import TagGetter from "@/api/tags/taggetter";
 import TagAdder from "@/api/tags/tagadder";
@@ -222,9 +223,7 @@ export default function TagChangeButton({
             </div>
 
             {error && (
-                <p role="alert" className={styles.error}>
-                    {error}
-                </p>
+                <ErrorMessage className={styles.error}>{error}</ErrorMessage>
             )}
 
             <div className={styles.bottom_container}>

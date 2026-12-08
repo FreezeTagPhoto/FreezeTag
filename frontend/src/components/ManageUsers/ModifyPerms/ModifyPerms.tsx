@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import styles from "./ModifyPerms.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import { UserContext } from "@/components/Auth/AuthGate";
 import {
     ExtractPermsList,
@@ -32,6 +33,7 @@ export default function ModifyPerms({
         string[] | undefined
     >(undefined);
     const [allPerms, setAllPerms] = useState<Perm[]>([]);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
@@ -56,8 +58,8 @@ export default function ModifyPerms({
                 setCheckedPerms(perms);
                 setNewCheckedPerms(perms);
             } else {
-                console.error(
-                    `Couldn't get perms! Error ${result.error.status}: ${result.error.message}`,
+                setError(
+                    `Couldn't load this user's perms: ${result.error.message}`,
                 );
             }
         })();
@@ -66,8 +68,8 @@ export default function ModifyPerms({
             if (result.ok) {
                 setAllPerms(result.value);
             } else {
-                console.error(
-                    `Couldn't get perms! Error ${result.error.status}: ${result.error.message}`,
+                setError(
+                    `Couldn't load the perms list: ${result.error.message}`,
                 );
             }
         })();
@@ -86,24 +88,34 @@ export default function ModifyPerms({
             (v) => !newCheckedPerms.includes(v),
         );
 
+        // track what actually saved so a partial failure stays accurate
+        let saved = checkedPerms;
+        const errors: string[] = [];
+
         if (addedPerms.length > 0) {
             const result = await PermsAdder(userId, addedPerms);
-            if (!result.ok) {
-                console.error(
-                    `Couldn't add perms! Error ${result.error.status}: ${result.error.message}`,
-                );
+            if (result.ok) {
+                saved = [...saved, ...addedPerms];
+            } else {
+                errors.push(`Couldn't add perms: ${result.error.message}`);
             }
         }
 
         if (removedPerms.length > 0) {
             const result = await PermsRevoker(userId, removedPerms);
-            if (!result.ok) {
-                console.error(
-                    `Couldn't revoke perms! Error ${result.error.status}: ${result.error.message}`,
-                );
+            if (result.ok) {
+                saved = saved.filter((v) => !removedPerms.includes(v));
+            } else {
+                errors.push(`Couldn't revoke perms: ${result.error.message}`);
             }
         }
-        setCheckedPerms(newCheckedPerms);
+        setCheckedPerms(saved);
+
+        if (errors.length > 0) {
+            // stay open so the user sees what failed and can retry
+            setError(errors.join(" "));
+            return;
+        }
 
         onClose();
     };
@@ -118,6 +130,11 @@ export default function ModifyPerms({
                     </h1>
                     <p className={styles.subtle}>Perms Modification</p>
                 </header>
+                {error && (
+                    <ErrorMessage className={styles.error}>
+                        {error}
+                    </ErrorMessage>
+                )}
                 <div className={styles.perms_container}>
                     {checkedPerms !== undefined &&
                         newCheckedPerms !== undefined &&

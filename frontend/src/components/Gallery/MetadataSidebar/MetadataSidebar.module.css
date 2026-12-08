@@ -128,13 +128,10 @@
 
 .errorBanner {
     margin-bottom: 12px;
-    padding: 10px 12px;
-    border-radius: var(--border-radius);
-    color: var(--red);
-    background: var(--base);
-    border: 1px solid var(--red);
-    font-size: 0.85rem;
-    line-height: 1.2rem;
+}
+
+.tagErrorBanner {
+    margin-bottom: 10px;
 }
 
 .detailGrid {
@@ -586,12 +583,6 @@
     padding: 10px 12px;
     color: var(--subtext0);
     font-size: 13px;
-}
-
-.inlineError {
-    color: var(--red);
-    font-size: 0.85rem;
-    line-height: 1.2rem;
 }
 
 .inlineMuted {

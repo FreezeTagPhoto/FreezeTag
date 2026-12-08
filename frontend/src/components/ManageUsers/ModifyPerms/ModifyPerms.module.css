@@ -130,3 +130,7 @@
 .submit_perms:hover {
     background-color: var(--surface0);
 }
+
+.error {
+    margin: 6px 14px;
+}

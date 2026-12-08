@@ -1,5 +1,6 @@
 import ImageUploader, { UploadResult } from "@/api/upload/imageuploader";
 import styles from "./FileUploadButton.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import { useRef, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { useNavigationGuard } from "next-navigation-guard";
@@ -109,9 +110,9 @@ export default function FileUploadButton(props: FileUploadProps) {
                 />
             </div>
             {error && (
-                <p role="alert" className={styles.error}>
+                <ErrorMessage className={styles.error}>
                     Upload failed: {error}
-                </p>
+                </ErrorMessage>
             )}
         </form>
     );

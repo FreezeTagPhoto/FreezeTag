@@ -1,6 +1,7 @@
 "use client";
 import { useContext, useEffect, useState } from "react";
 import styles from "./page.module.css";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import { UserContext } from "@/components/Auth/AuthGate";
 import { Plugin } from "@/api/plugins/pluginshelpers";
 import PluginsLister from "@/api/plugins/pluginslister";
@@ -13,6 +14,7 @@ import UploadPlugin from "@/components/Plugins/UploadPlugin/UploadPlugin";
 
 export default function Home() {
     const [plugins, setPlugins] = useState<Plugin[]>([]);
+    const [error, setError] = useState<string | null>(null);
 
     const [viewingHooks, setViewingHooks] = useState<Plugin | undefined>();
     const [viewingConfig, setViewingConfig] = useState<Plugin | undefined>();
@@ -29,7 +31,7 @@ export default function Home() {
                 result.value.sort((a, b) => a.name.localeCompare(b.name)),
             );
         } else {
-            console.error(`Plugin Lister Error! ${result.error.message}`);
+            setError(`Couldn't load plugins: ${result.error.message}`);
         }
     };
 
@@ -43,15 +45,19 @@ export default function Home() {
     ) => {
         const result = await PluginsAbler(plugin_name, !current_state);
         if (result.ok) {
+            setError(null);
             fetchPlugins();
         } else {
-            console.error(`Plugin Abler Error! ${result.error}`);
+            setError(
+                `Couldn't ${current_state ? "disable" : "enable"} plugin: ${result.error.message}`,
+            );
         }
     };
 
     return (
         <main className={styles.main}>
             <h1 className={styles.h1}>Plugin Management</h1>
+            {error && <ErrorMessage>{error}</ErrorMessage>}
             <div className={styles.plugin_container}>
                 {plugins.map((plugin) => (
                     <div key={plugin.name} className={styles.plugin_row}>
