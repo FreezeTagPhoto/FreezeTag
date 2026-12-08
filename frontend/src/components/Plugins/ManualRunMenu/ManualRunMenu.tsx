@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import styles from "./ManualRunMenu.module.css";
 import PluginsLister from "@/api/plugins/pluginslister";
 import { Play } from "lucide-react";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 
 export type ManualRunMenuProps = {
     onClose: () => void;
@@ -33,6 +34,7 @@ export default function ManualRunMenu({
     const [plugins, setPlugins] = useState<PluginHookPair[] | undefined>(
         undefined,
     );
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         const onKeyDown = (e: KeyboardEvent) => {
@@ -50,9 +52,7 @@ export default function ManualRunMenu({
         (async () => {
             const result = await PluginsLister();
             if (!result.ok) {
-                console.error(
-                    `plugin list error: ${JSON.stringify(result.error)}`,
-                );
+                setError(`Couldn't load plugins: ${result.error.message}`);
                 return;
             }
             const plugins = result.value;
@@ -118,6 +118,7 @@ export default function ManualRunMenu({
                             : "Apply Plugins to Image"}
                     </h1>
                 </header>
+                {error && <ErrorMessage>{error}</ErrorMessage>}
                 <div className={styles.perms_container}>
                     {plugins !== undefined &&
                         plugins.map((pair) => (

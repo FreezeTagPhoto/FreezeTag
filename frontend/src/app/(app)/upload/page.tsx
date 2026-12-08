@@ -7,6 +7,7 @@ import TagChangeButton from "@/components/UI/TagChangeButton/TagChangeButton";
 import JobsHandler from "@/api/jobs/jobshandler";
 import ProgressBar from "@/components/UI/ProgressBar/ProgressBar";
 import FreezeTagSet from "@/common/freezetag/freezetagset";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 
 const POLLING_DELAY = 500; // 0.5 seconds, in milliseconds
 
@@ -14,8 +15,10 @@ export default function Home() {
     const [ids, setIds] = useState<number[]>([]);
     const [jobId, setJobId] = useState<string>("");
     const [progress, setProgress] = useState<number>(-1);
+    const [error, setError] = useState<string | null>(null);
 
     const job_id_callback = (newJobId: string) => {
+        setError(null);
         setJobId(newJobId);
     };
 
@@ -26,8 +29,8 @@ export default function Home() {
         const interval_id = setInterval(async () => {
             const result = await JobsHandler(jobId);
             if (!result.ok) {
-                console.error(
-                    `Error from jobs api! ${result.error.status} ${result.error.message}`,
+                setError(
+                    `Couldn't check upload progress: ${result.error.message}`,
                 );
                 return;
             }
@@ -37,20 +40,29 @@ export default function Home() {
             }
             const image_map = result.value.value;
             const image_ids = [];
+            const failures: string[] = [];
             for (const [key, image] of image_map) {
                 if (image.ok) {
                     image_ids.push(image.value);
                 } else {
-                    console.error(
-                        `Error for image ${key} with message ${image.error}`,
-                    );
+                    failures.push(key);
                 }
             }
             clearInterval(interval_id);
             setJobId("");
             setProgress(-1);
             setIds(image_ids);
+            if (failures.length > 0) {
+                const count =
+                    failures.length === 1
+                        ? "1 file"
+                        : `${failures.length} files`;
+                setError(
+                    `${count} couldn't be uploaded: ${failures.join(", ")}. See the Jobs page for details.`,
+                );
+            }
         }, POLLING_DELAY);
+        return () => clearInterval(interval_id);
     }, [jobId]);
 
     const [selectedIds, setSelectedIds] = useState<FreezeTagSet<number>>(
@@ -64,6 +76,11 @@ export default function Home() {
                     job_id_callback={job_id_callback}
                     disabled={!!jobId}
                 />
+                {error && (
+                    <ErrorMessage className={styles.upload_error}>
+                        {error}
+                    </ErrorMessage>
+                )}
             </div>
 
             {progress > 0 && (

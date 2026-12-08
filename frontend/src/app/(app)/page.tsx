@@ -1,12 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCheck, X, Puzzle, Trash2 } from "lucide-react";
 import SearchHandler from "@/api/query/searchhandler";
 import TagGetter from "@/api/tags/taggetter";
+import PluginRunFlow from "@/components/Plugins/PluginRunFlow/PluginRunFlow";
 import styles from "../page.module.css";
 import MainGallery from "@/components/Gallery/MainGallery/MainGallery";
+import EmptyGallery from "@/components/Gallery/EmptyGallery/EmptyGallery";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
+import { UserContext } from "@/components/Auth/AuthGate";
+import { UserHasPerm } from "@/api/permissions/permshelpers";
+import { requestErrorToMessage } from "@/api/common/requesterror";
+import { useConfirm } from "@/components/UI/ConfirmDialog/ConfirmDialog";
 import TopBar from "@/components/TopBar/TopBar";
 import { addTagToQuery } from "@/common/search/addtagtoquery";
 import TagCounter from "@/api/tags/tagcounter";
@@ -14,10 +21,6 @@ import MassTaggingGallery from "@/components/Gallery/MassTaggingGallery/MassTagg
 import TagChangeButton from "@/components/UI/TagChangeButton/TagChangeButton";
 import FileDeleter from "@/api/files/filedeleter";
 import FreezeTagSet from "@/common/freezetag/freezetagset";
-import PluginRunner from "@/api/plugins/pluginrunner";
-import ManualRunMenu from "@/components/Plugins/ManualRunMenu/ManualRunMenu";
-import JobsDetailer, { JobsDetailResult } from "@/api/jobs/jobsdetailer";
-import FormPanel from "@/components/Plugins/FormPanel/FormPanel";
 
 type TagInfo = { name: string; count?: number };
 
@@ -45,6 +48,13 @@ export default function Home() {
     const searchParams = useSearchParams();
 
     const [imageIds, setImageIds] = useState<number[]>([]);
+    const [searchError, setSearchError] = useState<string | null>(null);
+    // false until the first search finishes, so the empty state doesn't flash
+    const [loaded, setLoaded] = useState(false);
+    const currentUser = useContext(UserContext);
+    const canUpload = UserHasPerm(currentUser, "write:files");
+    const [deleteError, setDeleteError] = useState<string | null>(null);
+    const [confirm, confirmDialog] = useConfirm();
     const [searchTerm, setSearchTerm] = useState("");
     const [sortBy, setSortBy] = useState("DateAdded");
     const [sortOrder, setSortOrder] = useState("DESC");
@@ -60,11 +70,6 @@ export default function Home() {
         new FreezeTagSet(),
     );
     const [selectingPlugin, setSelectingPlugin] = useState<boolean>(false);
-    const [answeringForm, setAnsweringForm] = useState<string | undefined>(
-        undefined,
-    );
-    const [answeringPlugin, setAnsweringPlugin] = useState<string>("");
-    const [answeringHook, setAnsweringHook] = useState<string>("");
 
     useEffect(() => {
         const q = searchParams.get("q");
@@ -98,11 +103,11 @@ export default function Home() {
 
             if (result.ok) {
                 setImageIds(result.value);
+                setSearchError(null);
             } else {
-                console.error(
-                    `Got ${result.error.status} from backend with message ${result.error.message}`,
-                );
+                setSearchError(`Couldn't load photos: ${result.error.message}`);
             }
+            setLoaded(true);
         })();
 
         return () => {
@@ -164,86 +169,48 @@ export default function Home() {
         };
     }, [query, refreshNonce]);
 
+    const deleteSelected = async () => {
+        const ids = selectedIds.toArray().filter((id) => id !== 0);
+        const count =
+            ids.length === 1 ? "this photo" : `these ${ids.length} photos`;
+        const confirmed = await confirm({
+            title: ids.length === 1 ? "Delete photo?" : "Delete photos?",
+            message: `This will permanently delete ${count}.`,
+            confirmLabel: "Delete",
+            danger: true,
+        });
+        if (!confirmed) return;
+
+        const results = await Promise.all(
+            ids.map(async (id) => ({ id, result: await FileDeleter(id)() })),
+        );
+        const deleted = new Set(
+            results.filter((r) => r.result.ok).map((r) => r.id),
+        );
+        const failed = results.filter((r) => !r.result.ok);
+
+        // only drop the photos that are really gone; keep failures selected to retry
+        setImageIds((prev) => prev.filter((id) => !deleted.has(id)));
+        setSelectedIds(new FreezeTagSet(failed.map((r) => r.id)));
+
+        if (failed.length > 0) {
+            const first = failed[0].result;
+            const reason = first.ok
+                ? ""
+                : await requestErrorToMessage(first.error);
+            setDeleteError(
+                `Couldn't delete ${failed.length} of ${ids.length} ${ids.length === 1 ? "photo" : "photos"}: ${reason}`,
+            );
+        } else {
+            setDeleteError(null);
+        }
+    };
+
     // Prepare tags for the top bar
     const tagsForTopBar: TagInfo[] = useMemo(
         () => allTags.map((name) => ({ name, count: tagCounts[name] ?? 0 })),
         [allTags, tagCounts],
     );
-
-    const pluginRunner = async (
-        plugin_name: string,
-        hook_name: string,
-        hook_signature: string,
-        hook_type: string,
-        form_receive_hook_name?: string,
-    ) => {
-        setSelectingPlugin(false);
-        const res_promise = PluginRunner(
-            plugin_name,
-            hook_name,
-            hook_signature === "image_batch"
-                ? selectedIds.toArray()
-                : selectedIds.toArray()[0],
-        );
-        if (hook_type !== "generate_form") {
-            router.replace("/jobs");
-            return;
-        }
-        setAnsweringForm("<form><p>Waiting for form to load...</p></form>");
-
-        if (!form_receive_hook_name) {
-            console.error(
-                "Should have returned a hook that we can give the form data to!",
-            );
-            return;
-        }
-
-        const res = await res_promise;
-        if (!res.ok) {
-            console.error(res.error);
-            return;
-        }
-
-        const uuid = res.value;
-        let job_output: JobsDetailResult | undefined = undefined;
-        while (true) {
-            job_output = await JobsDetailer(uuid);
-            if (!job_output.ok) {
-                console.error(job_output.error);
-                return;
-            }
-            if (!job_output.value.in_progress?.length) {
-                break;
-            }
-            // Wait 1 second before asking again
-            await new Promise((r) => setTimeout(r, 1000));
-        }
-
-        if (job_output.value.failed?.length) {
-            console.error(
-                `Job failed! Reasons: ${JSON.stringify(job_output.value.failed)}`,
-            );
-            return;
-        }
-
-        if (!job_output.value.completed) {
-            console.error(`No completed jobs for some reason!`);
-            return;
-        }
-
-        const form: string | undefined = job_output.value.completed[0].form;
-        if (!form) {
-            console.error(`Did not get form out of plugin! Job UUID: ${uuid}`);
-            return;
-        }
-        if (!form.startsWith("<form>") || !form.endsWith("</form>")) {
-            console.error(`Did not get valid form! Form received: ${form}`);
-            return;
-        }
-        setAnsweringForm(form);
-        setAnsweringPlugin(plugin_name);
-        setAnsweringHook(form_receive_hook_name);
-    };
 
     return (
         <>
@@ -277,6 +244,8 @@ export default function Home() {
                     </div>
                     <div className={styles.pillsRow} />
                 </header>
+
+                {deleteError && <ErrorMessage>{deleteError}</ErrorMessage>}
 
                 {multiSelect ? (
                     <div className={styles.page}>
@@ -335,40 +304,9 @@ export default function Home() {
                                         type="button"
                                         className={`${styles.select_button} ${styles.select_button_danger} ${selectedIds.size() === 0 ? styles.select_button_disable : ""}`}
                                         disabled={selectedIds.size() === 0}
-                                        onClick={async (e) => {
+                                        onClick={(e) => {
                                             e.stopPropagation();
-
-                                            const confirmed = window.confirm(
-                                                "Delete these images? This cannot be undone.",
-                                            );
-                                            if (!confirmed) return;
-
-                                            (
-                                                await Promise.all(
-                                                    selectedIds
-                                                        .toArray()
-                                                        .filter(
-                                                            (val) => val !== 0,
-                                                        )
-                                                        .map((val) =>
-                                                            FileDeleter(val)(),
-                                                        ),
-                                                )
-                                            ).forEach(async (prom) => {
-                                                const result = prom;
-                                                if (!result.ok)
-                                                    console.error(
-                                                        `Could not delete file! ${await result.error.response.text()}`,
-                                                    );
-                                            });
-
-                                            setImageIds(
-                                                imageIds.filter(
-                                                    (val) =>
-                                                        !selectedIds.has(val),
-                                                ),
-                                            );
-                                            setSelectedIds(new FreezeTagSet());
+                                            void deleteSelected();
                                         }}
                                     >
                                         <Trash2
@@ -402,6 +340,16 @@ export default function Home() {
                     </div>
                 ) : (
                     <div className={styles.main_parent}>
+                        {searchError && (
+                            <ErrorMessage>{searchError}</ErrorMessage>
+                        )}
+                        {loaded && !searchError && imageIds.length === 0 && (
+                            <EmptyGallery
+                                searchTerm={searchTerm}
+                                onClearSearch={() => setSearchTerm("")}
+                                canUpload={canUpload}
+                            />
+                        )}
                         <MainGallery
                             image_ids={imageIds}
                             onSearchTag={(tag) =>
@@ -416,26 +364,12 @@ export default function Home() {
                     </div>
                 )}
 
-                {selectingPlugin && (
-                    <ManualRunMenu
-                        onClose={() => setSelectingPlugin(false)}
-                        onPluginChosen={pluginRunner}
-                        multipleImages={selectedIds.size() > 1}
-                    />
-                )}
-
-                {answeringForm && (
-                    <FormPanel
-                        onClose={() => setAnsweringForm(undefined)}
-                        onFormSubmit={() => {
-                            setAnsweringForm(undefined);
-                            router.replace("/jobs");
-                        }}
-                        formString={answeringForm}
-                        plugin={answeringPlugin}
-                        hook={answeringHook}
-                    />
-                )}
+                <PluginRunFlow
+                    open={selectingPlugin}
+                    onClose={() => setSelectingPlugin(false)}
+                    imageIds={selectedIds.toArray()}
+                />
+                {confirmDialog}
             </main>
         </>
     );

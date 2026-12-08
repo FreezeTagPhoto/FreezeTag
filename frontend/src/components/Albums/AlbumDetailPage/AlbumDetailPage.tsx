@@ -19,6 +19,7 @@ import AlbumImagesGetter from "@/api/albums/albumimagesgetter";
 import MainGallery from "@/components/Gallery/MainGallery/MainGallery";
 import styles from "./AlbumDetailPage.module.css";
 import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
+import { useConfirm } from "@/components/UI/ConfirmDialog/ConfirmDialog";
 import AlbumGetter from "@/api/albums/albumgetter";
 import AlbumRenamer from "@/api/albums/albumrenamer";
 import AlbumDeleter from "@/api/albums/albumdeleter";
@@ -38,6 +39,7 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
     const [visibilityMode, setVisibilityMode] = useState<number>(0);
     const [visibilitySaving, setVisibilitySaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [confirm, confirmDialog] = useConfirm();
 
     const [canWrite, setCanWrite] = useState(false);
 
@@ -91,10 +93,14 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
     }, [loadData]);
 
     const handleDelete = async () => {
-        const result = window.confirm(
-            "Delete Album? This action cannot be undone.",
-        );
-        if (!result) return;
+        const confirmed = await confirm({
+            title: "Delete album?",
+            message:
+                "The album will be permanently deleted. The photos in it stay in your library.",
+            confirmLabel: "Delete album",
+            danger: true,
+        });
+        if (!confirmed) return;
         const deleteResult = await AlbumDeleter(albumId);
         if (deleteResult.ok) {
             window.location.href = "/albums";
@@ -183,6 +189,7 @@ export default function AlbumDetailPage({ albumId }: { albumId: number }) {
             {error && <ErrorMessage>{error}</ErrorMessage>}
 
             {loading ? <p>Loading...</p> : <MainGallery image_ids={imageIds} />}
+            {confirmDialog}
         </section>
     );
 

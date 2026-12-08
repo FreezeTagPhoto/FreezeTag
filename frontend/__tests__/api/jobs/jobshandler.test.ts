@@ -50,6 +50,54 @@ describe("Jobs Handler", () => {
         expect(result).toStrictEqual(Ok(Ok(expected_map)));
     });
 
+    it("should read nested failure filenames and keep unnamed failures", async () => {
+        global.fetch = jest.fn((body) => {
+            if (typeof body === "string" && body.includes("summary")) {
+                return Promise.resolve({
+                    status: 200,
+                    ok: true,
+                    json: () => {
+                        return {
+                            complete: 1,
+                            errors: 1,
+                            in_progress: 0,
+                            uuid: "5",
+                        };
+                    },
+                });
+            } else if (typeof body === "string" && body.includes("details")) {
+                return Promise.resolve({
+                    status: 200,
+                    ok: true,
+                    json: () => {
+                        return {
+                            completed: [{ filename: "sus", id: 1 }],
+                            failed: [
+                                {
+                                    input: { filename: "amogus" },
+                                    reason: "bad meme",
+                                },
+                                { reason: "no name" },
+                            ],
+                            uuid: "5",
+                            cancelled: false,
+                        };
+                    },
+                });
+            } else {
+                expect(false).toBeTruthy();
+            }
+        }) as jest.Mock;
+
+        const expected_map = new Map();
+        expected_map.set("sus", Ok(1));
+        expected_map.set("amogus", Err("bad meme"));
+        expected_map.set("file 2", Err("no name"));
+
+        const result = await JobsHandler("5");
+        expect(result).toStrictEqual(Ok(Ok(expected_map)));
+    });
+
     it("should handle summary error well", async () => {
         global.fetch = jest.fn((body) => {
             if (typeof body === "string" && body.includes("summary")) {

@@ -65,10 +65,16 @@ export function jobCountsDescription(job: JobSummary): string {
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function findFilename(val: any): string | undefined {
+// Finds the file a job entry is about. Completed uploads have `filename`;
+// failed uploads have `input.name`; plugin runs nest the image under
+// `input.input` next to the plugin's own `name`, so prefer going deeper.
+export function jobItemFilename(val: any): string | undefined {
     if (!val || typeof val !== "object") return undefined;
     if (typeof val.filename === "string") return val.filename;
-    return findFilename(val.input);
+    if (val.input && typeof val.input === "object") {
+        return jobItemFilename(val.input);
+    }
+    return typeof val.name === "string" ? val.name : undefined;
 }
 
 // Turns one entry from the job details arrays into a readable line.
@@ -76,7 +82,7 @@ function findFilename(val: any): string | undefined {
 export function describeJobItem(val: any): string {
     if (val && typeof val === "object") {
         const name =
-            findFilename(val) ??
+            jobItemFilename(val) ??
             (typeof val.id === "number" ? `image ${val.id}` : undefined);
         if (typeof val.reason === "string") {
             return name ? `${name}: ${val.reason}` : val.reason;

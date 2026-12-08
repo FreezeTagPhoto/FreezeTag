@@ -99,3 +99,8 @@
     height: 50px;
     width: 250px;
 }
+
+.upload_error {
+    margin-top: 0.5rem;
+    max-width: 40rem;
+}

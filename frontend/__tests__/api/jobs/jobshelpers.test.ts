@@ -80,6 +80,12 @@ describe("api/jobs/jobshelpers", () => {
                 reason: "plugin failed to launch",
             }),
         ).toBe("a.jpeg: plugin failed to launch");
+        expect(
+            describeJobItem({
+                input: { name: "notes.jpg" },
+                reason: "not an image",
+            }),
+        ).toBe("notes.jpg: not an image");
         expect(describeJobItem({ reason: "cancelled" })).toBe("cancelled");
         expect(describeJobItem({ id: 2, filename: "b.jpeg" })).toBe("b.jpeg");
         expect(describeJobItem({ id: 7 })).toBe("image 7");

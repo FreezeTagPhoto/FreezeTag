@@ -2,7 +2,7 @@ import SERVER_ADDRESS from "@/api/common/serveraddress";
 import { ApiHandler, Method, RequestError } from "@/api/common/apihandler";
 import { Result, Err, Ok } from "@/common/result";
 import JobsSummarizer from "./jobssummarizer";
-import { JobDetails } from "./jobshelpers";
+import { JobDetails, jobItemFilename } from "./jobshelpers";
 
 // The outer result is Ok() if the request worked, and Err() if the request failed
 // The inner result in Ok() is Ok() if the job is complete, and Err() if not. Err() is a fraction indicating progress
@@ -68,12 +68,19 @@ async function job_query_with_handler(
 
     const image_map = new Map();
     for (const result of completed) {
-        image_map.set(result.filename, Ok(result.id));
+        image_map.set(
+            jobItemFilename(result) ?? `image ${result.id}`,
+            Ok(result.id),
+        );
     }
 
-    for (const result of failed) {
-        image_map.set(result.filename, Err(result.reason));
-    }
+    failed.forEach((result, i) => {
+        // fall back to a unique key so failures never overwrite each other
+        image_map.set(
+            jobItemFilename(result) ?? `file ${i + 1}`,
+            Err(result.reason),
+        );
+    });
 
     return Ok(Ok(image_map));
 }

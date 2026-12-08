@@ -1,0 +1,42 @@
+.message {
+    margin: 0;
+    color: var(--subtext0);
+    font-size: 0.95em;
+}
+
+.warnIcon {
+    width: 20px;
+    height: 20px;
+    color: var(--yellow);
+}
+
+.button,
+.danger {
+    display: inline-flex;
+    align-items: center;
+    padding: 9px 14px;
+    border-radius: var(--border-radius);
+    border: var(--border-info);
+    background: var(--base);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.button {
+    color: var(--text);
+}
+
+.button:hover {
+    background: var(--surface0);
+}
+
+.danger {
+    color: var(--red);
+}
+
+.danger:hover {
+    background: var(--red);
+    color: var(--base);
+}

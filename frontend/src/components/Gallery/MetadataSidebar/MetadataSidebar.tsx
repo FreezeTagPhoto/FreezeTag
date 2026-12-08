@@ -13,6 +13,9 @@ import {
 } from "react";
 import styles from "./MetadataSidebar.module.css";
 import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
+import { requestErrorToMessage } from "@/api/common/requesterror";
+import { useConfirm } from "@/components/UI/ConfirmDialog/ConfirmDialog";
+import PluginRunFlow from "@/components/Plugins/PluginRunFlow/PluginRunFlow";
 import MetadataGetter, { ImageMetadata } from "@/api/metadata/metadatagetter";
 import TagGetter from "@/api/tags/taggetter";
 import Pill from "@/components/UI/Pill/Pill";
@@ -54,11 +57,6 @@ import {
     MAP_CHANGED_EVENT,
     MAP_ENABLED_STORAGE_KEY,
 } from "@/common/map/MapManager";
-import ManualRunMenu from "@/components/Plugins/ManualRunMenu/ManualRunMenu";
-import FormPanel from "@/components/Plugins/FormPanel/FormPanel";
-import PluginRunner from "@/api/plugins/pluginrunner";
-import JobsDetailer, { JobsDetailResult } from "@/api/jobs/jobsdetailer";
-import { useRouter } from "next/navigation";
 
 // memoized so individual pills don't re-render when unrelated sidebar state changes
 type TagTokenProps = {
@@ -125,36 +123,6 @@ export type MetadataSidebarProps = {
     onDeleted?: () => void;
 };
 
-async function requestErrorToMessage(err: {
-    status_code: number;
-    response: Response;
-}): Promise<string> {
-    try {
-        const text = await err.response.text();
-        if (!text) return err.response.statusText || `HTTP ${err.status_code}`;
-
-        try {
-            const json = JSON.parse(text) as unknown;
-            if (
-                json &&
-                typeof json === "object" &&
-                "error" in json &&
-                typeof (json as { error: unknown }).error === "string"
-            ) {
-                return (json as { error: string }).error;
-            }
-        } catch {
-            // ignore
-        }
-
-        return text;
-    } catch {
-        return err.status_code === 0
-            ? "Network error"
-            : `HTTP ${err.status_code}`;
-    }
-}
-
 function triggerBrowserDownload(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -203,6 +171,7 @@ const MetadataSidebar = memo(function MetadataSidebar({
     const downloadBusy = fileBusy === "download";
     const deleteBusy = fileBusy === "delete";
     const anyBusy = fileBusy !== null;
+    const [confirm, confirmDialog] = useConfirm();
 
     const handleDownload = async (e: ReactMouseEvent<HTMLButtonElement>) => {
         e.stopPropagation();
@@ -225,9 +194,12 @@ const MetadataSidebar = memo(function MetadataSidebar({
         e.stopPropagation();
         if (anyBusy) return;
 
-        const confirmed = window.confirm(
-            "Delete this image? This cannot be undone.",
-        );
+        const confirmed = await confirm({
+            title: "Delete photo?",
+            message: "This photo will be permanently deleted.",
+            confirmLabel: "Delete",
+            danger: true,
+        });
         if (!confirmed) return;
 
         setFileError(null);
@@ -242,87 +214,7 @@ const MetadataSidebar = memo(function MetadataSidebar({
 
         setFileBusy(null);
     };
-    const router = useRouter();
     const [selectingPlugin, setSelectingPlugin] = useState<boolean>(false);
-    const [answeringForm, setAnsweringForm] = useState<string | undefined>(
-        undefined,
-    );
-    const [answeringPlugin, setAnsweringPlugin] = useState<string>("");
-    const [answeringHook, setAnsweringHook] = useState<string>("");
-
-    const pluginRunner = async (
-        plugin_name: string,
-        hook_name: string,
-        hook_signature: string,
-        hook_type: string,
-        form_receive_hook_name?: string,
-    ) => {
-        setSelectingPlugin(false);
-        const res_promise = PluginRunner(
-            plugin_name,
-            hook_name,
-            hook_signature === "image_batch" ? [selectedId] : selectedId,
-        );
-        if (hook_type !== "generate_form") {
-            router.replace("/jobs");
-            return;
-        }
-        setAnsweringForm("<form><p>Waiting for form to load...</p></form>");
-
-        if (!form_receive_hook_name) {
-            console.error(
-                "Should have returned a hook that we can give the form data to!",
-            );
-            return;
-        }
-
-        const res = await res_promise;
-        if (!res.ok) {
-            console.error(res.error);
-            return;
-        }
-
-        const uuid = res.value;
-        let job_output: JobsDetailResult | undefined = undefined;
-        while (true) {
-            job_output = await JobsDetailer(uuid);
-            if (!job_output.ok) {
-                console.error(job_output.error);
-                return;
-            }
-            if (!job_output.value.in_progress?.length) {
-                break;
-            }
-            // Wait 1 second before asking again
-            await new Promise((r) => setTimeout(r, 1000));
-        }
-
-        if (job_output.value.failed?.length) {
-            console.error(
-                `Job failed! Reasons: ${JSON.stringify(job_output.value.failed)}`,
-            );
-            return;
-        }
-
-        if (!job_output.value.completed) {
-            console.error(`No completed jobs for some reason!`);
-            return;
-        }
-
-        const form: string | undefined = job_output.value.completed[0].form;
-
-        if (!form) {
-            console.error(`Did not get form out of plugin! Job UUID: ${uuid}`);
-            return;
-        }
-        if (!form.startsWith("<form>") || !form.endsWith("</form>")) {
-            console.error(`Did not get valid form! Form received: ${form}`);
-            return;
-        }
-        setAnsweringForm(form);
-        setAnsweringPlugin(plugin_name);
-        setAnsweringHook(form_receive_hook_name);
-    };
 
     return (
         <aside className={styles.viewerSidebar}>
@@ -508,26 +400,12 @@ const MetadataSidebar = memo(function MetadataSidebar({
                 />
                 <AlbumSection selectedId={selectedId} />
             </div>
-            {selectingPlugin && (
-                <ManualRunMenu
-                    onClose={() => setSelectingPlugin(false)}
-                    onPluginChosen={pluginRunner}
-                    multipleImages={false}
-                />
-            )}
-
-            {answeringForm && (
-                <FormPanel
-                    onClose={() => setAnsweringForm(undefined)}
-                    onFormSubmit={() => {
-                        setAnsweringForm(undefined);
-                        router.replace("/jobs");
-                    }}
-                    formString={answeringForm}
-                    plugin={answeringPlugin}
-                    hook={answeringHook}
-                />
-            )}
+            <PluginRunFlow
+                open={selectingPlugin}
+                onClose={() => setSelectingPlugin(false)}
+                imageIds={[selectedId]}
+            />
+            {confirmDialog}
         </aside>
     );
 });
