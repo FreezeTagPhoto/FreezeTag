@@ -25,6 +25,7 @@ export default function TagChangeButton({
     const [searchQuery, setSearchQuery] = useState<string>("");
     const [fade, setFade] = useState({ top: false, bottom: false });
     const tagScrollRef = useRef<HTMLDivElement | null>(null);
+    const [error, setError] = useState<string | null>(null);
 
     const updateAllTags = async () => {
         const result = await TagGetter();
@@ -33,7 +34,7 @@ export default function TagChangeButton({
             setFilteredTags(result.value);
         } else {
             console.error("Error retrieving tags:", result.error);
-            // TODO: show error to user
+            setError(`Couldn't load tags: ${result.error.message}`);
         }
     };
 
@@ -50,11 +51,27 @@ export default function TagChangeButton({
             }
         });
 
+        setError(null);
+        const problems: string[] = [];
         if (added_tags.length !== 0) {
-            await TagAdder(image_ids_array, added_tags);
+            const res = await TagAdder(image_ids_array, added_tags);
+            if (!res.ok) {
+                // keep the user's selections so they can retry
+                setError(`Couldn't add tags: ${res.error.message}`);
+                return;
+            }
+            problems.push(...res.value);
         }
         if (removed_tags.length !== 0) {
-            await TagRemover(image_ids_array, removed_tags);
+            const res = await TagRemover(image_ids_array, removed_tags);
+            if (!res.ok) {
+                setError(`Couldn't remove tags: ${res.error.message}`);
+                return;
+            }
+            problems.push(...res.value);
+        }
+        if (problems.length > 0) {
+            setError(`Some changes failed: ${problems.join(" • ")}`);
         }
 
         setChangedCheckboxes(new Map());
@@ -140,7 +157,12 @@ export default function TagChangeButton({
             return;
         }
 
-        await TagAdder([], [tag]);
+        const res = await TagAdder([], [tag]);
+        if (!res.ok) {
+            setError(`Couldn't create tag "${tag}": ${res.error.message}`);
+            return;
+        }
+        setError(null);
         await updateAllTags();
         setCheckboxSeeds(checkboxSeeds.set(tag, CheckboxState.Unchecked));
     };
@@ -198,6 +220,12 @@ export default function TagChangeButton({
                     ))}
                 </div>
             </div>
+
+            {error && (
+                <p role="alert" className={styles.error}>
+                    {error}
+                </p>
+            )}
 
             <div className={styles.bottom_container}>
                 <div className={styles.new_tag_container}>

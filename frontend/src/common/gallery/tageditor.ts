@@ -7,6 +7,8 @@ import TagAdder from "@/api/tags/tagadder";
 import TagRemover from "@/api/tags/tagremover";
 import { normalizeTag, rankTag } from "@/common/gallery/tags";
 
+const NO_SUGGESTION = -1;
+
 export type UseTagEditorArgs = {
     selectedId: number | null;
     tagsById: Record<number, string[]>;
@@ -60,7 +62,9 @@ export function useTagEditor({
     setTagsById,
     currentTags,
 }: UseTagEditorArgs): UseTagEditorReturn {
-    const [tagMutating, setTagMutating] = useState(false);
+    // count of in-flight tag requests, so several quick adds don't clear each other's state
+    const [pendingMutations, setPendingMutations] = useState(0);
+    const tagMutating = pendingMutations > 0;
     const [tagMutateError, setTagMutateError] = useState<string | null>(null);
     const [tagMutateInfo, setTagMutateInfo] = useState<string | null>(null);
 
@@ -74,7 +78,9 @@ export function useTagEditor({
 
     const [tagSuggestOpen, setTagSuggestOpen] = useState(false);
     const [tagSuggestPinned, setTagSuggestPinned] = useState(false);
-    const [tagSuggestIndex, setTagSuggestIndex] = useState(0);
+    // NO_SUGGESTION means Enter adds exactly what was typed; a suggestion is
+    // only used once the user picks one with the arrow keys or the mouse
+    const [tagSuggestIndex, setTagSuggestIndex] = useState(NO_SUGGESTION);
     const [tagSuggestDisabled, setTagSuggestDisabled] = useState(false);
 
     const ensureAllTagsLoaded = useCallback(async () => {
@@ -86,32 +92,33 @@ export function useTagEditor({
         setAllTagsLoading(false);
     }, [allTags, allTagsLoading]);
 
-    const setCurrentTagsForSelected = useCallback(
-        (next: string[]) => {
-            if (selectedId === null) return;
-            setTagsById((prev) => ({ ...prev, [selectedId]: next }));
+    // functional update so concurrent mutations always see the latest tag list
+    const updateTagsFor = useCallback(
+        (id: number, update: (prev: string[]) => string[]) => {
+            setTagsById((prev) => ({ ...prev, [id]: update(prev[id] ?? []) }));
         },
-        [selectedId, setTagsById],
+        [setTagsById],
     );
 
     const removeTagFromSelected = useCallback(
         async (tag: string) => {
             if (selectedId === null) return;
 
-            const current = tagsById[selectedId] ?? [];
-            const next = current.filter((t) => t !== tag);
+            const id = selectedId;
 
             setTagMutateError(null);
             setTagMutateInfo(null);
-            setTagMutating(true);
+            setPendingMutations((n) => n + 1);
 
-            setCurrentTagsForSelected(next);
+            updateTagsFor(id, (prev) => prev.filter((t) => t !== tag));
 
-            const res = await TagRemover([selectedId], [tag]);
-            setTagMutating(false);
+            const res = await TagRemover([id], [tag]);
+            setPendingMutations((n) => n - 1);
 
             if (!res.ok) {
-                setCurrentTagsForSelected(current);
+                updateTagsFor(id, (prev) =>
+                    prev.includes(tag) ? prev : [...prev, tag],
+                );
                 setTagMutateError(res.error.message);
                 return;
             }
@@ -120,7 +127,7 @@ export function useTagEditor({
                 setTagMutateInfo(res.value.join(" • "));
             }
         },
-        [selectedId, tagsById, setCurrentTagsForSelected],
+        [selectedId, updateTagsFor],
     );
 
     const closeAddEditor = useCallback(() => {
@@ -128,14 +135,14 @@ export function useTagEditor({
         setAddValue("");
         setTagSuggestOpen(false);
         setTagSuggestPinned(false);
-        setTagSuggestIndex(0);
+        setTagSuggestIndex(NO_SUGGESTION);
         setTagSuggestDisabled(false);
     }, []);
 
     const openAddEditor = useCallback(async () => {
         setAddOpen(true);
         setAddValue("");
-        setTagSuggestIndex(0);
+        setTagSuggestIndex(NO_SUGGESTION);
         setTagSuggestOpen(false);
         setTagSuggestPinned(false);
         setTagSuggestDisabled(false);
@@ -146,31 +153,39 @@ export function useTagEditor({
         async (tagOverride?: string) => {
             if (selectedId === null) return;
 
+            const id = selectedId;
             const tag = normalizeTag(tagOverride ?? addValue);
             if (!tag) return;
 
-            const current = tagsById[selectedId] ?? [];
+            // clear the input right away and keep the editor open, so the
+            // next tag can be typed while this one is still being saved
+            setAddValue("");
+            setTagSuggestIndex(NO_SUGGESTION);
+            setTagSuggestOpen(tagSuggestPinned);
+            requestAnimationFrame(() => addInputRef.current?.focus());
 
-            if (current.includes(tag)) {
+            if ((tagsById[id] ?? []).includes(tag)) {
+                setTagMutateError(null);
                 setTagMutateInfo(`Tag "${tag}" already exists.`);
-                closeAddEditor();
                 return;
             }
 
-            const next = [...current, tag];
-
             setTagMutateError(null);
             setTagMutateInfo(null);
-            setTagMutating(true);
+            setPendingMutations((n) => n + 1);
 
-            setCurrentTagsForSelected(next);
+            updateTagsFor(id, (prev) =>
+                prev.includes(tag) ? prev : [...prev, tag],
+            );
 
-            const res = await TagAdder([selectedId], [tag]);
-            setTagMutating(false);
+            const res = await TagAdder([id], [tag]);
+            setPendingMutations((n) => n - 1);
 
             if (!res.ok) {
-                setCurrentTagsForSelected(current);
+                updateTagsFor(id, (prev) => prev.filter((t) => t !== tag));
                 setTagMutateError(res.error.message);
+                // give the text back if the user hasn't started a new tag
+                setAddValue((current) => (current === "" ? tag : current));
                 return;
             }
 
@@ -190,16 +205,8 @@ export function useTagEditor({
             }
 
             if (res.value.length > 0) setTagMutateInfo(res.value.join(" • "));
-
-            closeAddEditor();
         },
-        [
-            selectedId,
-            addValue,
-            tagsById,
-            setCurrentTagsForSelected,
-            closeAddEditor,
-        ],
+        [selectedId, addValue, tagsById, tagSuggestPinned, updateTagsFor],
     );
 
     // reset tag editor UI when changing images
@@ -247,7 +254,7 @@ export function useTagEditor({
     useEffect(() => {
         if (!tagSuggestOpen) return;
         setTagSuggestIndex((i) =>
-            Math.max(0, Math.min(i, Math.max(0, tagSuggestions.length - 1))),
+            Math.max(NO_SUGGESTION, Math.min(i, tagSuggestions.length - 1)),
         );
     }, [tagSuggestOpen, tagSuggestions.length]);
 
@@ -276,7 +283,7 @@ export function useTagEditor({
 
             if (tagSuggestPinned || hasNeedle) {
                 await ensureAllTagsLoaded();
-                setTagSuggestIndex(0);
+                setTagSuggestIndex(NO_SUGGESTION);
                 setTagSuggestOpen(true);
             } else {
                 setTagSuggestOpen(false);
@@ -295,7 +302,7 @@ export function useTagEditor({
 
         if (nextPinned) {
             await ensureAllTagsLoaded();
-            setTagSuggestIndex(0);
+            setTagSuggestIndex(NO_SUGGESTION);
             setTagSuggestOpen(true);
         } else {
             setTagSuggestOpen(hasNeedle && !tagSuggestDisabled);
@@ -305,7 +312,7 @@ export function useTagEditor({
     const onAddValueChange = useCallback(
         (value: string) => {
             setAddValue(value);
-            setTagSuggestIndex(0);
+            setTagSuggestIndex(NO_SUGGESTION);
 
             const hasNeedle = normalizeTag(value).length > 0;
 
@@ -344,7 +351,7 @@ export function useTagEditor({
             if (key === "ArrowUp") {
                 if (tagSuggestions.length === 0) return;
                 setTagSuggestOpen(true);
-                setTagSuggestIndex((i) => Math.max(i - 1, 0));
+                setTagSuggestIndex((i) => Math.max(i - 1, NO_SUGGESTION));
                 return;
             }
 
@@ -355,12 +362,20 @@ export function useTagEditor({
                         : undefined;
 
                 await addTagToSelected(chosen);
+                return;
+            }
 
-                setTagSuggestOpen(false);
-                setTagSuggestPinned(false);
+            if (key === "Escape") {
+                closeAddEditor();
             }
         },
-        [addTagToSelected, tagSuggestions, tagSuggestIndex, tagSuggestOpen],
+        [
+            addTagToSelected,
+            closeAddEditor,
+            tagSuggestions,
+            tagSuggestIndex,
+            tagSuggestOpen,
+        ],
     );
 
     return {

@@ -140,14 +140,11 @@ describe("common/gallery/tageditor.useTagEditor", () => {
         expect(TagAdder).toHaveBeenCalledWith([1], ["new tag"]);
         expect(result.current.tagMutateError).toBe(null);
 
-        // editor should close after success
-        expect(result.current.addOpen).toBe(false);
+        // editor stays open with a cleared input, ready for the next tag
+        expect(result.current.addOpen).toBe(true);
+        expect(result.current.addValue).toBe("");
 
         // duplicate path
-        await act(async () => {
-            await result.current.openAddEditor();
-        });
-
         await act(async () => {
             result.current.onAddValueChange("beach");
         });
@@ -161,7 +158,124 @@ describe("common/gallery/tageditor.useTagEditor", () => {
         expect(result.current.tagMutateInfo).toBe(
             `Tag "beach" already exists.`,
         );
+        expect(result.current.addOpen).toBe(true);
+        expect(result.current.addValue).toBe("");
+    });
+
+    it("clears the input before the add request finishes", async () => {
+        let resolveAdd: (v: Ok<string[]>) => void = () => {};
+        (TagAdder as jest.Mock).mockImplementationOnce(
+            () => new Promise((r) => (resolveAdd = r)),
+        );
+
+        const { result } = setup({ selectedId: 1, initialTagsById: { 1: [] } });
+
+        await act(async () => {
+            await result.current.openAddEditor();
+        });
+        await act(async () => {
+            result.current.onAddValueChange("autumn");
+        });
+
+        let pending: Promise<void> = Promise.resolve();
+        await act(async () => {
+            pending = result.current.addTagToSelected();
+        });
+
+        // request still in flight, input already empty, tag shown optimistically
+        expect(result.current.addValue).toBe("");
+        expect(result.current.tagMutating).toBe(true);
+        expect(result.current.addOpen).toBe(true);
+
+        await act(async () => {
+            resolveAdd(ok([]));
+            await pending;
+        });
+        expect(result.current.tagMutating).toBe(false);
+    });
+
+    it("two quick adds both stick (no lost optimistic update)", async () => {
+        const resolvers: Array<(v: Ok<string[]>) => void> = [];
+        (TagAdder as jest.Mock).mockImplementation(
+            () => new Promise((r) => resolvers.push(r)),
+        );
+
+        const { result } = setup({ selectedId: 1, initialTagsById: { 1: [] } });
+
+        await act(async () => {
+            await result.current.openAddEditor();
+        });
+
+        const pending: Promise<void>[] = [];
+        await act(async () => {
+            result.current.onAddValueChange("autumn");
+        });
+        await act(async () => {
+            pending.push(result.current.addTagToSelected());
+        });
+        await act(async () => {
+            result.current.onAddValueChange("campus");
+        });
+        await act(async () => {
+            pending.push(result.current.addTagToSelected());
+        });
+
+        expect(TagAdder).toHaveBeenNthCalledWith(1, [1], ["autumn"]);
+        expect(TagAdder).toHaveBeenNthCalledWith(2, [1], ["campus"]);
+
+        await act(async () => {
+            resolvers.forEach((r) => r(ok([])));
+            await Promise.all(pending);
+        });
+
+        // the second add must not overwrite the first one's optimistic update
+        await act(async () => {
+            result.current.onAddValueChange("autumn");
+        });
+        await act(async () => {
+            await result.current.addTagToSelected();
+        });
+        expect(result.current.tagMutateInfo).toBe(
+            `Tag "autumn" already exists.`,
+        );
+        expect(TagAdder).toHaveBeenCalledTimes(2);
+    });
+
+    it("failed add rolls back, shows the error, and restores the typed text", async () => {
+        (TagAdder as jest.Mock).mockResolvedValueOnce(err("server down"));
+
+        const { result } = setup({ selectedId: 1, initialTagsById: { 1: [] } });
+
+        await act(async () => {
+            await result.current.openAddEditor();
+        });
+        await act(async () => {
+            result.current.onAddValueChange("autumn");
+        });
+        await act(async () => {
+            await result.current.addTagToSelected();
+        });
+
+        expect(result.current.tagMutateError).toBe("server down");
+        expect(result.current.addValue).toBe("autumn");
+        expect(result.current.tagMutating).toBe(false);
+    });
+
+    it("Escape closes the add editor", async () => {
+        const { result } = setup({ selectedId: 1, initialTagsById: { 1: [] } });
+
+        await act(async () => {
+            await result.current.openAddEditor();
+        });
+        await act(async () => {
+            result.current.onAddValueChange("half typed");
+        });
+        await act(async () => {
+            await result.current.onAddInputKeyDown("Escape");
+        });
+
         expect(result.current.addOpen).toBe(false);
+        expect(result.current.addValue).toBe("");
     });
 
     it("removeTagFromSelected does optimistic update; rolls back and sets error on failure", async () => {
@@ -246,14 +360,42 @@ describe("common/gallery/tageditor.useTagEditor", () => {
         await act(async () => {
             await result.current.onAddInputKeyDown("ArrowUp");
         });
-        expect(result.current.tagSuggestIndex).toBeGreaterThanOrEqual(0);
+        // back above the list: nothing picked
+        expect(result.current.tagSuggestIndex).toBe(-1);
 
-        // enter should add selected suggestion (calls TagAdder) if any suggestion exists
+        // pick the first suggestion again; Enter adds it instead of the typed text
+        await act(async () => {
+            await result.current.onAddInputKeyDown("ArrowDown");
+        });
+        const picked = result.current.tagSuggestions[0];
         await act(async () => {
             await result.current.onAddInputKeyDown("Enter");
         });
 
         expect(TagAdder).toHaveBeenCalledTimes(1);
+        expect(TagAdder).toHaveBeenCalledWith([1], [picked]);
+    });
+
+    it("Enter adds exactly the typed text when no suggestion was picked", async () => {
+        (TagGetter as jest.Mock).mockResolvedValue(ok(["autumncampus"]));
+        const { result } = setup({ selectedId: 1, initialTagsById: { 1: [] } });
+
+        await act(async () => {
+            await result.current.openAddEditor();
+        });
+        await act(async () => {
+            result.current.onAddValueChange("campus");
+        });
+
+        // the dropdown is showing a longer match...
+        expect(result.current.showTagDropdown).toBe(true);
+        expect(result.current.tagSuggestions).toEqual(["autumncampus"]);
+
+        // ...but Enter must not swap it in
+        await act(async () => {
+            await result.current.onAddInputKeyDown("Enter");
+        });
+        expect(TagAdder).toHaveBeenCalledWith([1], ["campus"]);
     });
 
     it("toggleSuggestions pins (nextPinned=true)", async () => {
@@ -277,7 +419,7 @@ describe("common/gallery/tageditor.useTagEditor", () => {
         });
 
         expect(result.current.tagSuggestPinned).toBe(true);
-        expect(result.current.tagSuggestIndex).toBe(0);
+        expect(result.current.tagSuggestIndex).toBe(-1);
         expect(result.current.tagSuggestOpen).toBe(true);
     });
 

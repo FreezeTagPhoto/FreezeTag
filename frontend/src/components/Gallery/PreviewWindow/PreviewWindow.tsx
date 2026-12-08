@@ -33,6 +33,13 @@ export type PreviewWindowProps = {
     onDeleted?: (deletedId: number) => void;
 };
 
+function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.isContentEditable) return true;
+    const tag = target.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+}
+
 export default function PreviewWindow({
     imageIds,
     selectedId,
@@ -137,6 +144,9 @@ export default function PreviewWindow({
 
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
+            // leave arrow keys and Escape to text fields (tag/album inputs)
+            if (isEditableTarget(event.target)) return;
+
             if (event.key === "Escape") {
                 event.preventDefault();
                 event.stopPropagation();

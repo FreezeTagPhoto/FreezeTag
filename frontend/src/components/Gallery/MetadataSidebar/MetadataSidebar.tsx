@@ -628,6 +628,10 @@ const AlbumSection = memo(function AlbumSection({
                                 if (e.key === "Enter") {
                                     setShowAlbumDropdown(false);
                                     handleQuickAddAlbum();
+                                } else if (e.key === "Escape") {
+                                    // first Escape leaves the field; the next one closes the viewer
+                                    setShowAlbumDropdown(false);
+                                    e.currentTarget.blur();
                                 }
                             }}
                             disabled={albumBusy}
@@ -951,7 +955,8 @@ const TagSection = memo(function TagSection({
                                                 if (
                                                     e.key === "ArrowDown" ||
                                                     e.key === "ArrowUp" ||
-                                                    e.key === "Enter"
+                                                    e.key === "Enter" ||
+                                                    e.key === "Escape"
                                                 ) {
                                                     e.preventDefault();
                                                     void onAddInputKeyDown(
@@ -1063,10 +1068,7 @@ const TagSection = memo(function TagSection({
                                         className={styles.tagActionBtn}
                                         onMouseDown={(e) => e.preventDefault()}
                                         onClick={() => void addTagToSelected()}
-                                        disabled={
-                                            tagMutating ||
-                                            addValue.trim().length === 0
-                                        }
+                                        disabled={addValue.trim().length === 0}
                                         aria-label="Add tag"
                                         title="Add"
                                     >

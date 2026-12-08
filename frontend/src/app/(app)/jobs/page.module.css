@@ -96,6 +96,10 @@
     color: var(--red);
 }
 
+.job_status_partial {
+    color: var(--yellow);
+}
+
 .job_item_delete * {
     color: var(--red);
 }

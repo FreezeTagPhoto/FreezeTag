@@ -45,3 +45,11 @@
 .progressBarRed::-webkit-progress-value {
     background: var(--red);
 }
+
+.progressBarYellow::-moz-progress-bar {
+    background: var(--yellow);
+}
+
+.progressBarYellow::-webkit-progress-value {
+    background: var(--yellow);
+}

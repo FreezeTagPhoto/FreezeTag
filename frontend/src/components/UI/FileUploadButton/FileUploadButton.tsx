@@ -24,6 +24,7 @@ export default function FileUploadButton(props: FileUploadProps) {
     const hiddenInputRef = useRef<HTMLInputElement>(null);
 
     const [uploading, setUploading] = useState<boolean>(false);
+    const [error, setError] = useState<string | null>(null);
     useNavigationGuard({
         enabled: uploading,
         confirm: () =>
@@ -36,6 +37,7 @@ export default function FileUploadButton(props: FileUploadProps) {
         job_id_callback: (id: string) => void,
     ) => {
         setUploading(true);
+        setError(null);
         ImageUploader(event).then((result) =>
             handleResult(job_id_callback, result),
         );
@@ -53,7 +55,10 @@ export default function FileUploadButton(props: FileUploadProps) {
                 "Error uploading images (is the backend running?):",
                 result.error,
             );
-            // TODO: show error to user
+            setError(
+                result.error.message ||
+                    "Couldn't reach the server. Is the backend running?",
+            );
         }
     };
 
@@ -103,6 +108,11 @@ export default function FileUploadButton(props: FileUploadProps) {
                     disabled={props.disabled || uploading}
                 />
             </div>
+            {error && (
+                <p role="alert" className={styles.error}>
+                    Upload failed: {error}
+                </p>
+            )}
         </form>
     );
 }
