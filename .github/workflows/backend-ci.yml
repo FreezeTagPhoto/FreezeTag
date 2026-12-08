@@ -101,7 +101,7 @@ jobs:
         working-directory: ./backend
         continue-on-error: true
       - name: Go Test Report
-        uses: becheran/go-testreport@main
+        uses: becheran/go-testreport@90efc1ce13c872f23d6bc8a069527c26288b8f9c # v0.3.2
         with:
           input: backend/results/test-results.json
       - name: Upload Go Test Results
