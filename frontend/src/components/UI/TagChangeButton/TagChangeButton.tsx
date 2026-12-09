@@ -34,7 +34,6 @@ export default function TagChangeButton({
             setAllTags(result.value);
             setFilteredTags(result.value);
         } else {
-            console.error("Error retrieving tags:", result.error);
             setError(`Couldn't load tags: ${result.error.message}`);
         }
     };
@@ -52,30 +51,35 @@ export default function TagChangeButton({
             }
         });
 
-        setError(null);
-        const problems: string[] = [];
+        // try both requests; a failed one keeps its checkbox changes so it can be retried
+        const errors: string[] = [];
+        const unsaved = new Map<string, CheckboxState>();
+
         if (added_tags.length !== 0) {
             const res = await TagAdder(image_ids_array, added_tags);
-            if (!res.ok) {
-                // keep the user's selections so they can retry
-                setError(`Couldn't add tags: ${res.error.message}`);
-                return;
+            if (res.ok) {
+                errors.push(...res.value);
+            } else {
+                errors.push(`Couldn't add tags: ${res.error.message}`);
+                added_tags.forEach((tag) =>
+                    unsaved.set(tag, CheckboxState.Checked),
+                );
             }
-            problems.push(...res.value);
         }
         if (removed_tags.length !== 0) {
             const res = await TagRemover(image_ids_array, removed_tags);
-            if (!res.ok) {
-                setError(`Couldn't remove tags: ${res.error.message}`);
-                return;
+            if (res.ok) {
+                errors.push(...res.value);
+            } else {
+                errors.push(`Couldn't remove tags: ${res.error.message}`);
+                removed_tags.forEach((tag) =>
+                    unsaved.set(tag, CheckboxState.Unchecked),
+                );
             }
-            problems.push(...res.value);
-        }
-        if (problems.length > 0) {
-            setError(`Some changes failed: ${problems.join(" • ")}`);
         }
 
-        setChangedCheckboxes(new Map());
+        setError(errors.length > 0 ? errors.join(" • ") : null);
+        setChangedCheckboxes(unsaved);
         seedTags();
     };
 
@@ -103,7 +107,9 @@ export default function TagChangeButton({
                 });
                 setCheckboxSeeds(newSeeds);
             } else {
-                console.error("tag id count error");
+                setError(
+                    `Couldn't load tags for the selected photos: ${result.error.message}`,
+                );
             }
         });
     };

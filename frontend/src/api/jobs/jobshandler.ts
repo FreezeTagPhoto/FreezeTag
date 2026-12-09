@@ -6,9 +6,14 @@ import { JobDetails, jobItemFilename } from "./jobshelpers";
 
 // The outer result is Ok() if the request worked, and Err() if the request failed
 // The inner result in Ok() is Ok() if the job is complete, and Err() if not. Err() is a fraction indicating progress
-// The Ok(Ok(Map)) maps from image path to its ID on success, or to an error message on failure.
+// The Ok(Ok(list)) has one entry per uploaded file: its ID on success, or an error message on failure.
+export type UploadItemResult = {
+    filename: string;
+    result: Result<number, string>;
+};
+
 export type JobsResult = Result<
-    Result<Map<string, Result<number, string>>, number>,
+    Result<UploadItemResult[], number>,
     { status: number; message: string }
 >;
 
@@ -66,21 +71,16 @@ async function job_query_with_handler(
     const completed = job_response.completed ?? [];
     const failed = job_response.failed ?? [];
 
-    const image_map = new Map();
-    for (const result of completed) {
-        image_map.set(
-            jobItemFilename(result) ?? `image ${result.id}`,
-            Ok(result.id),
-        );
-    }
+    const items: UploadItemResult[] = [
+        ...completed.map((item) => ({
+            filename: jobItemFilename(item) ?? `image ${item.id}`,
+            result: Ok(item.id),
+        })),
+        ...failed.map((item) => ({
+            filename: jobItemFilename(item) ?? "unknown file",
+            result: Err(item.reason),
+        })),
+    ];
 
-    failed.forEach((result, i) => {
-        // fall back to a unique key so failures never overwrite each other
-        image_map.set(
-            jobItemFilename(result) ?? `file ${i + 1}`,
-            Err(result.reason),
-        );
-    });
-
-    return Ok(Ok(image_map));
+    return Ok(Ok(items));
 }

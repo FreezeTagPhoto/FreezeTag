@@ -2,13 +2,16 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import ManualRunMenu from "@/components/Plugins/ManualRunMenu/ManualRunMenu";
 import FormPanel from "@/components/Plugins/FormPanel/FormPanel";
+import Dialog from "@/components/UI/Dialog/Dialog";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 import PluginRunner from "@/api/plugins/pluginrunner";
 import { pluginImageArg, requestPluginForm } from "@/common/plugins/pluginform";
 
-type FormState =
+// What the flow shows after a plugin is picked
+type RunState =
     | { kind: "loading" }
     | { kind: "error"; message: string }
-    | { kind: "ready"; form: string; plugin: string; hook: string };
+    | { kind: "form"; form: string; plugin: string; hook: string };
 
 export type PluginRunFlowProps = {
     // Whether the "pick a plugin" menu is showing
@@ -27,7 +30,7 @@ export default function PluginRunFlow({
     imageIds,
 }: PluginRunFlowProps) {
     const router = useRouter();
-    const [formState, setFormState] = useState<FormState | null>(null);
+    const [runState, setRunState] = useState<RunState | null>(null);
 
     const onPluginChosen = async (
         plugin: string,
@@ -44,7 +47,7 @@ export default function PluginRunFlow({
             if (res.ok) {
                 router.replace("/jobs");
             } else {
-                setFormState({
+                setRunState({
                     kind: "error",
                     message: `Couldn't start plugin: ${res.error.message}`,
                 });
@@ -53,19 +56,19 @@ export default function PluginRunFlow({
         }
 
         if (!formReceiveHook) {
-            setFormState({
+            setRunState({
                 kind: "error",
                 message: "This plugin has no hook to send the form to.",
             });
             return;
         }
 
-        setFormState({ kind: "loading" });
+        setRunState({ kind: "loading" });
         const res = await requestPluginForm(plugin, hook, imageArg);
-        setFormState(
+        setRunState(
             res.ok
                 ? {
-                      kind: "ready",
+                      kind: "form",
                       form: res.value,
                       plugin,
                       hook: formReceiveHook,
@@ -83,24 +86,36 @@ export default function PluginRunFlow({
                     multipleImages={imageIds.length > 1}
                 />
             )}
-            {formState && (
+            {runState?.kind === "form" && (
                 <FormPanel
-                    onClose={() => setFormState(null)}
+                    onClose={() => setRunState(null)}
                     onFormSubmit={() => {
-                        setFormState(null);
+                        setRunState(null);
                         router.replace("/jobs");
                     }}
-                    loading={formState.kind === "loading"}
-                    error={
-                        formState.kind === "error" ? formState.message : null
-                    }
-                    formString={
-                        formState.kind === "ready" ? formState.form : ""
-                    }
-                    plugin={formState.kind === "ready" ? formState.plugin : ""}
-                    hook={formState.kind === "ready" ? formState.hook : ""}
+                    formString={runState.form}
+                    plugin={runState.plugin}
+                    hook={runState.hook}
                 />
             )}
+            <Dialog
+                open={
+                    runState?.kind === "loading" || runState?.kind === "error"
+                }
+                onClose={() => setRunState(null)}
+                title={
+                    runState?.kind === "error"
+                        ? "Plugin didn't run"
+                        : "Running plugin"
+                }
+                size="sm"
+            >
+                {runState?.kind === "error" ? (
+                    <ErrorMessage>{runState.message}</ErrorMessage>
+                ) : (
+                    <p>Waiting for the plugin to send its form…</p>
+                )}
+            </Dialog>
         </>
     );
 }

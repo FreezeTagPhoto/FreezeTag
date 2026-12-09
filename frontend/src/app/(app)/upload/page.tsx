@@ -38,14 +38,13 @@ export default function Home() {
                 setProgress(result.value.error);
                 return;
             }
-            const image_map = result.value.value;
-            const image_ids = [];
+            const image_ids: number[] = [];
             const failures: string[] = [];
-            for (const [key, image] of image_map) {
-                if (image.ok) {
-                    image_ids.push(image.value);
+            for (const { filename, result: item } of result.value.value) {
+                if (item.ok) {
+                    image_ids.push(item.value);
                 } else {
-                    failures.push(key);
+                    failures.push(filename);
                 }
             }
             clearInterval(interval_id);

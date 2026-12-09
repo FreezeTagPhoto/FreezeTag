@@ -52,10 +52,6 @@ export default function FileUploadButton(props: FileUploadProps) {
         if (result.ok) {
             job_id_callback(result.value);
         } else {
-            console.error(
-                "Error uploading images (is the backend running?):",
-                result.error,
-            );
             setError(
                 result.error.message ||
                     "Couldn't reach the server. Is the backend running?",

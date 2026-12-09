@@ -5,15 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCheck, X, Puzzle, Trash2 } from "lucide-react";
 import SearchHandler from "@/api/query/searchhandler";
 import TagGetter from "@/api/tags/taggetter";
-import PluginRunFlow from "@/components/Plugins/PluginRunFlow/PluginRunFlow";
 import styles from "../page.module.css";
 import MainGallery from "@/components/Gallery/MainGallery/MainGallery";
-import EmptyGallery from "@/components/Gallery/EmptyGallery/EmptyGallery";
-import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
-import { UserContext } from "@/components/Auth/AuthGate";
-import { UserHasPerm } from "@/api/permissions/permshelpers";
-import { requestErrorToMessage } from "@/api/common/requesterror";
-import { useConfirm } from "@/components/UI/ConfirmDialog/ConfirmDialog";
 import TopBar from "@/components/TopBar/TopBar";
 import { addTagToQuery } from "@/common/search/addtagtoquery";
 import TagCounter from "@/api/tags/tagcounter";
@@ -21,6 +14,13 @@ import MassTaggingGallery from "@/components/Gallery/MassTaggingGallery/MassTagg
 import TagChangeButton from "@/components/UI/TagChangeButton/TagChangeButton";
 import FileDeleter from "@/api/files/filedeleter";
 import FreezeTagSet from "@/common/freezetag/freezetagset";
+import { requestErrorToMessage } from "@/api/common/requesterror";
+import { UserHasPerm } from "@/api/permissions/permshelpers";
+import { UserContext } from "@/components/Auth/AuthGate";
+import EmptyGallery from "@/components/Gallery/EmptyGallery/EmptyGallery";
+import PluginRunFlow from "@/components/Plugins/PluginRunFlow/PluginRunFlow";
+import { useConfirm } from "@/components/UI/ConfirmDialog/ConfirmDialog";
+import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 
 type TagInfo = { name: string; count?: number };
 
@@ -48,13 +48,6 @@ export default function Home() {
     const searchParams = useSearchParams();
 
     const [imageIds, setImageIds] = useState<number[]>([]);
-    const [searchError, setSearchError] = useState<string | null>(null);
-    // false until the first search finishes, so the empty state doesn't flash
-    const [loaded, setLoaded] = useState(false);
-    const currentUser = useContext(UserContext);
-    const canUpload = UserHasPerm(currentUser, "write:files");
-    const [deleteError, setDeleteError] = useState<string | null>(null);
-    const [confirm, confirmDialog] = useConfirm();
     const [searchTerm, setSearchTerm] = useState("");
     const [sortBy, setSortBy] = useState("DateAdded");
     const [sortOrder, setSortOrder] = useState("DESC");
@@ -70,6 +63,17 @@ export default function Home() {
         new FreezeTagSet(),
     );
     const [selectingPlugin, setSelectingPlugin] = useState<boolean>(false);
+
+    const currentUser = useContext(UserContext);
+    const canUpload = UserHasPerm(currentUser, "write:files");
+    const [confirm, confirmDialog] = useConfirm();
+
+    // false until the first search finishes, so the empty state doesn't flash
+    const [loaded, setLoaded] = useState(false);
+    const [searchError, setSearchError] = useState<string | null>(null);
+    const [tagsError, setTagsError] = useState<string | null>(null);
+    const [tagCountsError, setTagCountsError] = useState<string | null>(null);
+    const [deleteError, setDeleteError] = useState<string | null>(null);
 
     useEffect(() => {
         const q = searchParams.get("q");
@@ -122,10 +126,11 @@ export default function Home() {
         (async () => {
             const res = await TagGetter();
             if (cancelled) return;
-            if (res.ok) setAllTags(res.value);
-            else {
-                console.error("Failed to load tags:", res.error.message);
+            if (res.ok) {
+                setAllTags(res.value);
+            } else {
                 setAllTags([]);
+                setTagsError(`Couldn't load tags: ${res.error.message}`);
             }
         })();
 
@@ -158,9 +163,12 @@ export default function Home() {
             if (cancelled) return;
             if (counts_result.ok) {
                 setTagCounts(counts_result.value);
+                setTagCountsError(null);
             } else {
                 setTagCounts({});
-                console.error("Tag Counter did not work!");
+                setTagCountsError(
+                    `Couldn't load tag counts: ${counts_result.error.message}`,
+                );
             }
         })();
 
@@ -245,6 +253,10 @@ export default function Home() {
                     <div className={styles.pillsRow} />
                 </header>
 
+                {tagsError && <ErrorMessage>{tagsError}</ErrorMessage>}
+                {tagCountsError && (
+                    <ErrorMessage>{tagCountsError}</ErrorMessage>
+                )}
                 {deleteError && <ErrorMessage>{deleteError}</ErrorMessage>}
 
                 {multiSelect ? (

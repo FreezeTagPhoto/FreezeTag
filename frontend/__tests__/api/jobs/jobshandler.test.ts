@@ -42,15 +42,16 @@ describe("Jobs Handler", () => {
             }
         }) as jest.Mock;
 
-        const expected_map = new Map();
-        expected_map.set("sus", Ok(1));
-        expected_map.set("amogus", Err("bad meme"));
+        const expected = [
+            { filename: "sus", result: Ok(1) },
+            { filename: "amogus", result: Err("bad meme") },
+        ];
 
         const result = await JobsHandler("5");
-        expect(result).toStrictEqual(Ok(Ok(expected_map)));
+        expect(result).toStrictEqual(Ok(Ok(expected)));
     });
 
-    it("should read nested failure filenames and keep unnamed failures", async () => {
+    it("should read nested failure filenames and keep every failure", async () => {
         global.fetch = jest.fn((body) => {
             if (typeof body === "string" && body.includes("summary")) {
                 return Promise.resolve({
@@ -77,6 +78,10 @@ describe("Jobs Handler", () => {
                                     input: { filename: "amogus" },
                                     reason: "bad meme",
                                 },
+                                {
+                                    input: { name: "amogus" },
+                                    reason: "same name",
+                                },
                                 { reason: "no name" },
                             ],
                             uuid: "5",
@@ -89,13 +94,15 @@ describe("Jobs Handler", () => {
             }
         }) as jest.Mock;
 
-        const expected_map = new Map();
-        expected_map.set("sus", Ok(1));
-        expected_map.set("amogus", Err("bad meme"));
-        expected_map.set("file 2", Err("no name"));
+        const expected = [
+            { filename: "sus", result: Ok(1) },
+            { filename: "amogus", result: Err("bad meme") },
+            { filename: "amogus", result: Err("same name") },
+            { filename: "unknown file", result: Err("no name") },
+        ];
 
         const result = await JobsHandler("5");
-        expect(result).toStrictEqual(Ok(Ok(expected_map)));
+        expect(result).toStrictEqual(Ok(Ok(expected)));
     });
 
     it("should handle summary error well", async () => {
@@ -374,9 +381,9 @@ describe("Jobs Handler", () => {
             }
         }) as jest.Mock;
 
-        const expected_map = new Map();
+        const expected: unknown[] = [];
 
         const result = await JobsHandler("5");
-        expect(result).toStrictEqual(Ok(Ok(expected_map)));
+        expect(result).toStrictEqual(Ok(Ok(expected)));
     });
 });

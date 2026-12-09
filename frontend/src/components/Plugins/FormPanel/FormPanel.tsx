@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import styles from "./FormPanel.module.css";
 import FormDataPluginRunner from "@/api/plugins/formdatapluginrunner";
-import ErrorMessage from "@/components/UI/ErrorMessage/ErrorMessage";
 
 export type FormPanelProps = {
     formString: string;
@@ -9,10 +8,6 @@ export type FormPanelProps = {
     hook: string;
     onClose: () => void;
     onFormSubmit: () => void;
-    // Waiting for the plugin to send its form
-    loading?: boolean;
-    // Why there is no form to show
-    error?: string | null;
 };
 
 export default function FormPanel({
@@ -21,8 +16,6 @@ export default function FormPanel({
     hook,
     onClose,
     onFormSubmit,
-    loading = false,
-    error = null,
 }: FormPanelProps) {
     const [processedString, setProcessedString] = useState<string>("");
 
@@ -57,16 +50,10 @@ export default function FormPanel({
                 <header className={styles.header}>
                     <h1 className={styles.h1}>Complete Form</h1>
                 </header>
-                {error ? (
-                    <ErrorMessage>{error}</ErrorMessage>
-                ) : loading ? (
-                    <p>Waiting for the plugin to send its form…</p>
-                ) : (
-                    <form
-                        action={onSubmit}
-                        dangerouslySetInnerHTML={{ __html: processedString }}
-                    ></form>
-                )}
+                <form
+                    action={onSubmit}
+                    dangerouslySetInnerHTML={{ __html: processedString }}
+                ></form>
             </div>
         </div>
     );

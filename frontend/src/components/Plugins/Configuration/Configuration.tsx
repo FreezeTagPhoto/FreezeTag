@@ -95,6 +95,9 @@ export default function Config({ onClose, plugin }: ConfigProps) {
         await fetchFields();
     };
 
+    // only offer saving once the current settings have loaded
+    const fieldsReady = !loading && loadError === null;
+
     // why is this a lint error twin :bro:
     useEffect(() => {
         fetchFields();
@@ -181,21 +184,21 @@ export default function Config({ onClose, plugin }: ConfigProps) {
                         </div>
                     ))}
                     {saveError && <ErrorMessage>{saveError}</ErrorMessage>}
-                    {loadError ? null : !loading &&
-                      Object.keys(fields).length === 0 ? (
-                        <p>Nothing to see here</p>
-                    ) : !loading ? (
-                        <button
-                            className={`${styles.plugin_item} ${styles.plugin_item_button} ${styles.submit_button}`}
-                            type="submit"
-                            disabled={Object.keys(formData).length == 0}
-                        >
-                            <Save className={styles.icon} />
-                            <p className={styles.plugin_item_label}>
-                                Save Changes
-                            </p>
-                        </button>
-                    ) : null}
+                    {fieldsReady &&
+                        (Object.keys(fields).length === 0 ? (
+                            <p>Nothing to see here</p>
+                        ) : (
+                            <button
+                                className={`${styles.plugin_item} ${styles.plugin_item_button} ${styles.submit_button}`}
+                                type="submit"
+                                disabled={Object.keys(formData).length == 0}
+                            >
+                                <Save className={styles.icon} />
+                                <p className={styles.plugin_item_label}>
+                                    Save Changes
+                                </p>
+                            </button>
+                        ))}
                 </form>
             </div>
         </div>

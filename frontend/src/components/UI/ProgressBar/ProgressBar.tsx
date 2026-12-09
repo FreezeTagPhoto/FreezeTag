@@ -1,19 +1,20 @@
 import styles from "./ProgressBar.module.css";
+export type ProgressBarColor = "red" | "green" | "yellow";
+
+const COLOR_CLASS: Record<ProgressBarColor, string> = {
+    red: styles.progressBarRed,
+    green: styles.progressBarGreen,
+    yellow: styles.progressBarYellow,
+};
+
 export type ProgressBarProps = {
     progress: number;
     className?: string;
-    color?: "red" | "green" | "yellow";
+    color?: ProgressBarColor;
 };
 
 export default function ProgressBar(props: ProgressBarProps) {
-    const colorClassName =
-        props.color === "green"
-            ? styles.progressBarGreen
-            : props.color === "red"
-              ? styles.progressBarRed
-              : props.color === "yellow"
-                ? styles.progressBarYellow
-                : "";
+    const colorClassName = props.color ? COLOR_CLASS[props.color] : "";
     return (
         <div>
             <label htmlFor="job-progress" className={styles.hidden}>

@@ -16,7 +16,9 @@ import {
     JobSummary,
 } from "@/api/jobs/jobshelpers";
 import JobsLister from "@/api/jobs/jobslister";
-import ProgressBar from "@/components/UI/ProgressBar/ProgressBar";
+import ProgressBar, {
+    ProgressBarColor,
+} from "@/components/UI/ProgressBar/ProgressBar";
 import JobsCanceller from "@/api/jobs/jobscanceller";
 import JobsDetailer from "@/api/jobs/jobsdetailer";
 import Dialog from "@/components/UI/Dialog/Dialog";
@@ -27,14 +29,11 @@ const OUTCOME_STATUS_CLASS: Record<JobOutcome, string> = {
     running: "",
     succeeded: "",
     partial: styles.job_status_partial,
-    failed: styles.job_status_cancelled,
+    failed: styles.job_status_failed,
     cancelled: styles.job_status_cancelled,
 };
 
-const OUTCOME_BAR_COLOR: Record<
-    JobOutcome,
-    "red" | "green" | "yellow" | undefined
-> = {
+const OUTCOME_BAR_COLOR: Record<JobOutcome, ProgressBarColor | undefined> = {
     running: undefined,
     succeeded: "green",
     partial: "yellow",
@@ -55,7 +54,7 @@ function JobItemSection({
     return (
         <>
             <h3
-                className={`${styles.dialog_titles} ${failed && count > 0 ? styles.job_status_cancelled : ""}`}
+                className={`${styles.dialog_titles} ${failed && count > 0 ? styles.job_status_failed : ""}`}
             >
                 {title} ({count})
             </h3>
@@ -139,96 +138,84 @@ export default function Home() {
                 <p>No jobs running</p>
             ) : (
                 <div className={styles.job_container}>
-                    {jobs.map((job) => {
-                        const outcome = jobOutcome(job);
-                        const statusClass = OUTCOME_STATUS_CLASS[outcome];
-                        return (
-                            <div key={job.uuid} className={styles.job_row}>
-                                <div
-                                    className={`${styles.job_item} ${styles.job_name}`}
-                                    title={job.title}
-                                >
-                                    <p className={styles.job_preview}>
-                                        {job.title}
-                                    </p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className={`${styles.job_item} ${styles.job_item_button}`}
-                                    onClick={() =>
-                                        navigator.clipboard.writeText(job.uuid)
-                                    }
-                                    title="Copy UUID"
-                                >
-                                    <Clipboard className={styles.icon} />
-                                    <p className={styles.job_item_label}>
-                                        UUID
-                                    </p>
-                                </button>
-                                <div
-                                    className={`${styles.job_item} ${styles.job_status}`}
-                                    title={jobCountsDescription(job)}
-                                >
-                                    <Info
-                                        className={`${styles.icon} ${statusClass}`}
-                                    />
-                                    <p
-                                        className={`${styles.job_preview} ${statusClass}`}
-                                    >
-                                        {jobStatusLabel(job)}
-                                    </p>
-                                </div>
-                                <div
-                                    className={styles.job_item}
-                                    title={jobCountsDescription(job)}
-                                >
-                                    <ProgressBar
-                                        progress={jobProgress(job)}
-                                        className={styles.job_progress}
-                                        color={OUTCOME_BAR_COLOR[outcome]}
-                                    />
-                                </div>
-                                <button
-                                    type="button"
-                                    className={`${styles.job_item} ${styles.job_item_button}`}
-                                    onClick={() =>
-                                        JobsDetailer(job.uuid).then(
-                                            (details) => {
-                                                if (details.ok) {
-                                                    setJobDetails(
-                                                        details.value,
-                                                    );
-                                                } else {
-                                                    console.error(
-                                                        "Issue with jobs detailer!",
-                                                    );
-                                                }
-                                            },
-                                        )
-                                    }
-                                    title="Job Details"
-                                >
-                                    <ReceiptText className={styles.icon} />
-                                    <p className={styles.job_item_label}>
-                                        Details
-                                    </p>
-                                </button>
-                                <button
-                                    type="button"
-                                    className={`${styles.job_item} ${styles.job_item_button} ${styles.job_item_delete}`}
-                                    onClick={() => JobsCanceller(job.uuid)}
-                                    disabled={
-                                        !userCanCancelJobs ||
-                                        job.status === "Cancelled" ||
-                                        job.status === "Finished"
-                                    }
-                                    title="Cancel Job"
-                                >
-                                    <Ban className={styles.icon} />
-                                </button>
+                    {jobs.map((job) => (
+                        <div key={job.uuid} className={styles.job_row}>
+                            <div
+                                className={`${styles.job_item} ${styles.job_name}`}
+                                title={job.title}
+                            >
+                                <p className={styles.job_preview}>
+                                    {job.title}
+                                </p>
                             </div>
-                        );
-                    })}
+                            <button
+                                type="button"
+                                className={`${styles.job_item} ${styles.job_item_button}`}
+                                onClick={() =>
+                                    navigator.clipboard.writeText(job.uuid)
+                                }
+                                title="Copy UUID"
+                            >
+                                <Clipboard className={styles.icon} />
+                                <p className={styles.job_item_label}>UUID</p>
+                            </button>
+                            <div
+                                className={`${styles.job_item} ${styles.job_status}`}
+                                title={jobCountsDescription(job)}
+                            >
+                                <Info
+                                    className={`${styles.icon} ${OUTCOME_STATUS_CLASS[jobOutcome(job)]}`}
+                                />
+                                <p
+                                    className={`${styles.job_preview} ${OUTCOME_STATUS_CLASS[jobOutcome(job)]}`}
+                                >
+                                    {jobStatusLabel(job)}
+                                </p>
+                            </div>
+                            <div
+                                className={styles.job_item}
+                                title={jobCountsDescription(job)}
+                            >
+                                <ProgressBar
+                                    progress={jobProgress(job)}
+                                    className={styles.job_progress}
+                                    color={OUTCOME_BAR_COLOR[jobOutcome(job)]}
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                className={`${styles.job_item} ${styles.job_item_button}`}
+                                onClick={() =>
+                                    JobsDetailer(job.uuid).then((details) => {
+                                        if (details.ok) {
+                                            setJobDetails(details.value);
+                                        } else {
+                                            setError(
+                                                `Couldn't load job details: ${details.error.message}`,
+                                            );
+                                        }
+                                    })
+                                }
+                                title="Job Details"
+                            >
+                                <ReceiptText className={styles.icon} />
+                                <p className={styles.job_item_label}>Details</p>
+                            </button>
+                            <button
+                                type="button"
+                                className={`${styles.job_item} ${styles.job_item_button} ${styles.job_item_delete}`}
+                                onClick={() => JobsCanceller(job.uuid)}
+                                disabled={
+                                    !userCanCancelJobs ||
+                                    job.status === "Cancelled" ||
+                                    job.status === "Finished"
+                                }
+                                title="Cancel Job"
+                            >
+                                <Ban className={styles.icon} />
+                            </button>
+                        </div>
+                    ))}
                 </div>
             )}
             <Dialog
